@@ -46,5 +46,17 @@
   "hosted-zone:account=620339869704:domainName=pocketcdn.click:region=eu-west-3": {
     "Id": "/hostedzone/Z0294715262GP3WP0THK4",
     "Name": "pocketcdn.click."
+  },
+  "availability-zones:account=905418017590:region=us-east-1": [
+    "us-east-1a",
+    "us-east-1b",
+    "us-east-1c",
+    "us-east-1d",
+    "us-east-1e",
+    "us-east-1f"
+  ],
+  "hosted-zone:account=905418017590:domainName=pocketcdn.click:region=us-east-1": {
+    "Id": "/hostedzone/Z02871951EPGBM48IY1MR",
+    "Name": "pocketcdn.click."
   }
 }

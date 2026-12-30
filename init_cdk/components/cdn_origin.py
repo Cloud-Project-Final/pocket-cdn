@@ -1,10 +1,12 @@
 from aws_cdk import (
     Stack,
     Duration,
+    RemovalPolicy,
     CfnOutput,
     aws_iam as iam,
     aws_route53 as route53,
     aws_ec2 as ec2,
+    aws_efs as efs,
 )
 from constructs import Construct
 
@@ -81,6 +83,41 @@ class Origin(Stack):
             value=instance.instance_public_ip,
         )
         Origin.cdn_origin_ip = instance.instance_public_ip
+        
+        # EFS Setup
+        efs_policy = iam.PolicyDocument(
+            statements=[
+                iam.PolicyStatement(
+                    effect=iam.Effect.ALLOW,
+                    principals=[iam.AnyPrincipal()],
+                    actions=[
+                        "elasticfilesystem:ClientRootAccess",
+                        "elasticfilesystem:ClientWrite",
+                        "elasticfilesystem:ClientMount",
+                    ],
+                    resources=["*"],
+                    conditions={
+                        "Bool": {"elasticfilesystem:AccessedViaMountTarget": "true"}
+                    },
+                )
+            ]
+        )
+        file_system = efs.FileSystem(
+            self,
+            f"{construct_id}_EFS",
+            vpc=vpc,
+            removal_policy=RemovalPolicy.DESTROY,
+            file_system_policy=efs_policy,
+        )
+        file_system.connections.allow_default_port_from(instance) 
+        user_data.add_commands(
+            "file_system_id_1=" + file_system.file_system_id,
+            "efs_mount_point_1=/mnt/efs/fs1",
+            'mkdir -p "${efs_mount_point_1}"',
+            'sudo mount -t efs -o tls "${file_system_id_1}":/ "${efs_mount_point_1}" && \\\n'
+            f"echo '{ORIGIN_HTML}' > \"${{efs_mount_point_1}}/index.html\" && \\\n"
+            'cp "${efs_mount_point_1}/index.html" /usr/share/nginx/html/index.html',
+        )
 
     def get_instance_ip(self) -> str:
         return Origin.cdn_origin_ip
@@ -115,12 +152,16 @@ class Origin(Stack):
         )
 
         return new_group
-
+    
     def _get_user_data(self) -> ec2.UserData:
         user_data = ec2.UserData.for_linux()
         user_data.add_commands(
+            "dnf check-update -y",
+            "dnf upgrade -y",
+            "dnf install -y amazon-efs-utils",
+            "dnf install -y nfs-utils",
             "dnf install -y nginx",
-            f"echo '{ORIGIN_HTML}' > /usr/share/nginx/html/index.html",
         )
+        
         user_data.add_commands("systemctl enable --now nginx")
         return user_data
